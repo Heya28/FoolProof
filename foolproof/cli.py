@@ -25,6 +25,11 @@ def main(argv: list[str] | None = None) -> int:
     submit_parser.add_argument("--start-command")
     submit_parser.add_argument("--sample-inputs", help="Path to a JSON file")
     submit_parser.add_argument("--model")
+    submit_parser.add_argument(
+        "--provider",
+        choices=("dashscope", "ollama", "openai_compatible"),
+        help="AI provider; defaults to DashScope unless set to ollama",
+    )
     submit_parser.add_argument("--wait", action="store_true", help="Block until the run finishes")
 
     args = parser.parse_args(argv)
@@ -47,6 +52,7 @@ def _submit(args: argparse.Namespace) -> int:
             start_command=args.start_command,
             sample_inputs=sample_inputs,
             model=args.model,
+            provider=args.provider,
         )
         print(json.dumps(result))
 

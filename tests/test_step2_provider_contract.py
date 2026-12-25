@@ -4,6 +4,7 @@ from foolproof.ai.prompts import PROMPT_VERSION, build_review_prompt
 from foolproof.ai.provider import (
     DEFAULT_DASHSCOPE_BASE_URL,
     DEFAULT_DASHSCOPE_KEY_ENV,
+    DEFAULT_OLLAMA_BASE_URL,
     DEFAULT_MODEL,
     resolve_provider_config,
 )
@@ -35,6 +36,15 @@ def test_openai_compatible_provider_requires_base_url(monkeypatch):
 
     with pytest.raises(ValueError, match="FOOLPROOF_AI_BASE_URL"):
         resolve_provider_config({"provider": "openai_compatible"})
+
+
+def test_ollama_provider_uses_local_endpoint_without_a_key():
+    config = resolve_provider_config({"provider": "ollama"})
+
+    assert config.name == "ollama"
+    assert config.base_url == DEFAULT_OLLAMA_BASE_URL
+    assert config.api_key_env is None
+    assert config.api_key() is None
 
 
 def test_review_prompt_contains_only_review_inputs():

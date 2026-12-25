@@ -19,6 +19,7 @@ DEFAULT_PROVIDER = "dashscope"
 DEFAULT_MODEL = "qwen3.8-flash"
 DEFAULT_DASHSCOPE_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 DEFAULT_DASHSCOPE_KEY_ENV = "DASHSCOPE_API_KEY"
+DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1"
 
 
 class Provider(Protocol):
@@ -50,13 +51,13 @@ class ProviderConfig:
 
     name: str
     base_url: str
-    api_key_env: str
+    api_key_env: str | None
 
     def api_key(self, environ: Mapping[str, str] | None = None) -> str | None:
         """Read the key by name without ever storing the secret in the config."""
 
         values = os.environ if environ is None else environ
-        return values.get(self.api_key_env)
+        return values.get(self.api_key_env) if self.api_key_env else None
 
 
 @dataclass
@@ -73,7 +74,7 @@ class OpenAICompatibleProvider:
 
     def complete(self, prompt: str, model: str, seed: int) -> str:
         api_key = self.config.api_key(self.environ)
-        if not api_key:
+        if self.config.api_key_env and not api_key:
             raise ProviderAuthError(f"Missing API key in {self.config.api_key_env}.")
 
         payload = json.dumps(
@@ -84,13 +85,13 @@ class OpenAICompatibleProvider:
                 "seed": seed,
             }
         ).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
         request = urllib.request.Request(
             f"{self.config.base_url.rstrip('/')}/chat/completions",
             data=payload,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
+            headers=headers,
             method="POST",
         )
 
@@ -123,15 +124,18 @@ def resolve_provider_config(
 ) -> ProviderConfig:
     """Resolve provider endpoint and key name from audit settings.
 
-    ``dashscope`` is the safe default. ``openai_compatible`` is provided for a later
-    compatible provider without changing Step 2's call contract; its endpoint and key
-    are supplied through ``FOOLPROOF_AI_BASE_URL`` and ``FOOLPROOF_AI_API_KEY``.
+    ``dashscope`` is the safe default. ``ollama`` targets the local Ollama server and
+    intentionally has no credential. ``openai_compatible`` supports another compatible
+    provider; its endpoint and key are supplied through environment variables.
     """
 
     values = settings or {}
     provider = str(values.get("provider") or DEFAULT_PROVIDER)
     if provider == "dashscope":
         return ProviderConfig(DEFAULT_PROVIDER, DEFAULT_DASHSCOPE_BASE_URL, DEFAULT_DASHSCOPE_KEY_ENV)
+
+    if provider == "ollama":
+        return ProviderConfig("ollama", DEFAULT_OLLAMA_BASE_URL, None)
 
     if provider == "openai_compatible":
         env = os.environ if environ is None else environ

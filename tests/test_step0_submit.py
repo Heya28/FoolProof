@@ -85,6 +85,12 @@ def test_parse_settings_fills_defaults_when_missing():
     assert settings["max_tests"] == 500
 
 
+def test_parse_settings_accepts_explicit_provider():
+    settings = step0_submit.parse_settings({"provider": "ollama"})
+
+    assert settings["provider"] == "ollama"
+
+
 def test_parse_settings_rejects_invalid_json():
     with pytest.raises(FoolProofError) as exc_info:
         step0_submit.parse_settings("{not valid json")

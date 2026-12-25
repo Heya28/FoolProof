@@ -26,6 +26,30 @@ https://dashscope-intl.aliyuncs.com/compatible-mode/v1
 Tests use a fake provider and do not make network calls. A generic OpenAI-compatible
 provider can use `FOOLPROOF_AI_BASE_URL` and `FOOLPROOF_AI_API_KEY`.
 
+### Local Ollama development provider
+
+For a local smoke test, install and start Ollama, then download a Qwen model:
+
+```powershell
+ollama list
+ollama pull qwen3:8b
+```
+
+Submit with the exact model tag shown by `ollama list`:
+
+```powershell
+foolproof submit samples/notes-server --provider ollama --model qwen3:8b --wait
+```
+
+The `ollama` provider uses `http://localhost:11434/v1`, sends no credential, and does
+not incur cloud usage. The model must already be installed and the Ollama application
+or server must be running. This is a local integration smoke test, not a test of
+DashScope authentication or Singapore free-quota availability.
+
+The CLI and HTTP API accept an explicit provider so the DashScope default remains
+unchanged. A live DashScope smoke test is a separate, opt-in check using
+`DASHSCOPE_API_KEY`.
+
 ## Step 2 prompt boundary
 
 The prompt receives:
