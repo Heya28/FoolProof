@@ -50,6 +50,10 @@ The CLI and HTTP API accept an explicit provider so the DashScope default remain
 unchanged. A live DashScope smoke test is a separate, opt-in check using
 `DASHSCOPE_API_KEY`.
 
+`ai_timeout_s` controls provider calls separately from `call_timeout_s`, which controls
+the submitted server sandbox. It defaults to 60 seconds so a local model has time to
+load and return the structured review.
+
 ## Step 2 prompt boundary
 
 The prompt receives:

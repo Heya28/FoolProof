@@ -134,7 +134,10 @@ def _make_provider(settings: Mapping[str, object]) -> Provider:
         config = resolve_provider_config(settings)
     except ValueError as exc:
         raise FoolProofError("ai_unavailable", str(exc)) from exc
-    return OpenAICompatibleProvider(config, timeout_s=int(settings.get("call_timeout_s", 10)))
+    # Local models may need more time to load and produce a long structured review.
+    # Keep this separate from call_timeout_s, which controls the user's server sandbox.
+    timeout_s = int(settings.get("ai_timeout_s", settings.get("call_timeout_s", 10)))
+    return OpenAICompatibleProvider(config, timeout_s=timeout_s)
 
 
 def _complete_with_retries(

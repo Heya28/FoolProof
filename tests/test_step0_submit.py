@@ -82,6 +82,7 @@ def test_read_env_var_names_never_exposes_values(tmp_path):
 def test_parse_settings_fills_defaults_when_missing():
     settings = step0_submit.parse_settings(None)
     assert settings["call_timeout_s"] == 10
+    assert settings["ai_timeout_s"] == 60
     assert settings["max_tests"] == 500
 
 
