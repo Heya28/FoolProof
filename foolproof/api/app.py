@@ -44,6 +44,7 @@ async def create_audit(
     start_command: str | None = Form(default=None),
     sample_inputs: str | None = Form(default=None),
     model: str | None = Form(default=None),
+    provider: str | None = Form(default=None),
 ):
     db = _db()
     try:
@@ -60,6 +61,7 @@ async def create_audit(
             start_command=start_command,
             sample_inputs=parsed_inputs,
             model=model,
+            provider=provider,
         )
         return result
     except json.JSONDecodeError as exc:

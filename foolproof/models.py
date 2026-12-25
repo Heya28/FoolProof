@@ -14,6 +14,7 @@ class Settings(TypedDict, total=False):
     start_command: str | None
     sample_inputs: dict[str, dict[str, Any]]
     call_timeout_s: int
+    ai_timeout_s: int
     max_tests: int
     model: str | None
 
@@ -23,6 +24,7 @@ DEFAULT_SETTINGS: Settings = {
     "start_command": None,
     "sample_inputs": {},
     "call_timeout_s": 10,
+    "ai_timeout_s": 60,
     "max_tests": 500,
     "model": "qwen3.8-flash",
 }

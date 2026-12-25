@@ -4,6 +4,9 @@ This guide documents the contracts for the AI first review (Step 2) and determin
 test preparation (Step 3). It is updated with each PR so contributors working on later
 steps can rely on the same data shapes and boundaries.
 
+For the complete Windows/Ollama/Docker smoke-test procedure, see
+[`docs/smoke_steps_2_3.md`](smoke_steps_2_3.md).
+
 ## Current status
 
 The provider and prompt contract, Step 2 review, immutable claim persistence, and
@@ -25,6 +28,34 @@ https://dashscope-intl.aliyuncs.com/compatible-mode/v1
 
 Tests use a fake provider and do not make network calls. A generic OpenAI-compatible
 provider can use `FOOLPROOF_AI_BASE_URL` and `FOOLPROOF_AI_API_KEY`.
+
+### Local Ollama development provider
+
+For a local smoke test, install and start Ollama, then download a Qwen model:
+
+```powershell
+ollama list
+ollama pull qwen3:8b
+```
+
+Submit with the exact model tag shown by `ollama list`:
+
+```powershell
+foolproof submit samples/notes-server --provider ollama --model qwen3:8b --wait
+```
+
+The `ollama` provider uses `http://127.0.0.1:11434/v1`, sends no credential, and does
+not incur cloud usage. The model must already be installed and the Ollama application
+or server must be running. This is a local integration smoke test, not a test of
+DashScope authentication or Singapore free-quota availability.
+
+The CLI and HTTP API accept an explicit provider so the DashScope default remains
+unchanged. A live DashScope smoke test is a separate, opt-in check using
+`DASHSCOPE_API_KEY`.
+
+`ai_timeout_s` controls provider calls separately from `call_timeout_s`, which controls
+the submitted server sandbox. It defaults to 60 seconds so a local model has time to
+load and return the structured review.
 
 ## Step 2 prompt boundary
 
@@ -89,8 +120,8 @@ The sample fixture and database checker can validate the prepared state without 
 or a live provider:
 
 ```text
-python tools/make_sample_db.py --before 3 --db /tmp/foolproof.db
-python tools/check_db.py /tmp/foolproof.db --step 3
+python tools/make_sample_db.py --before 3 --db step3_fixture.db
+python tools/check_db.py step3_fixture.db --step 3
 ```
 
 `max_tests` keeps normal rows first, then AI rows, then library rows. Rows beyond the

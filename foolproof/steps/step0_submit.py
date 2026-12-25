@@ -111,6 +111,7 @@ def submit_audit(
     start_command: str | None = None,
     sample_inputs: dict | None = None,
     model: str | None = None,
+    provider: str | None = None,
 ) -> dict:
     """The orchestrator. `local_folder` is the CLI's direct-path input; `file`/`git_url`
     are the HTTP API's upload inputs. Exactly one of the three must be given."""
@@ -139,6 +140,8 @@ def submit_audit(
         settings_input = dict(sample_inputs=sample_inputs) if sample_inputs is not None else {}
         if start_command:
             settings_input["start_command"] = start_command
+        if provider:
+            settings_input["provider"] = provider
         settings = parse_settings(settings_input)
 
         run_id = create_run(db, server_name, source, str(code_dir), settings, model)
