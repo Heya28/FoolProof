@@ -19,12 +19,12 @@ class Settings(TypedDict, total=False):
 
 
 DEFAULT_SETTINGS: Settings = {
-    "provider": "example",
+    "provider": "dashscope",
     "start_command": None,
     "sample_inputs": {},
     "call_timeout_s": 10,
     "max_tests": 500,
-    "model": None,
+    "model": "qwen3.8-flash",
 }
 
 
