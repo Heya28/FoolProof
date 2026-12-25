@@ -4,6 +4,9 @@ This guide documents the contracts for the AI first review (Step 2) and determin
 test preparation (Step 3). It is updated with each PR so contributors working on later
 steps can rely on the same data shapes and boundaries.
 
+For the complete Windows/Ollama/Docker smoke-test procedure, see
+[`docs/smoke_steps_2_3.md`](smoke_steps_2_3.md).
+
 ## Current status
 
 The provider and prompt contract, Step 2 review, immutable claim persistence, and
@@ -117,8 +120,8 @@ The sample fixture and database checker can validate the prepared state without 
 or a live provider:
 
 ```text
-python tools/make_sample_db.py --before 3 --db /tmp/foolproof.db
-python tools/check_db.py /tmp/foolproof.db --step 3
+python tools/make_sample_db.py --before 3 --db step3_fixture.db
+python tools/check_db.py step3_fixture.db --step 3
 ```
 
 `max_tests` keeps normal rows first, then AI rows, then library rows. Rows beyond the
