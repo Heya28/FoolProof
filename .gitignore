@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 *.egg-info/
 /foolproof.db
+/step3_fixture.db
 /runs/
 .foolproof.Dockerfile
 .pytest_cache/
