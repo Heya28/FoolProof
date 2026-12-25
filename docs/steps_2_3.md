@@ -6,8 +6,8 @@ steps can rely on the same data shapes and boundaries.
 
 ## Current status
 
-The provider and prompt contract are implemented. Claim persistence and test generation
-are planned for the following PRs.
+The provider and prompt contract are implemented. Step 2 review and claim persistence
+are implemented in the next PR slice; deterministic Step 3 test generation follows.
 
 ## Provider configuration
 
@@ -36,8 +36,24 @@ The prompt receives:
 It must not receive real source, secrets, attack payloads, success checks, reachability
 information, or sandbox evidence. The prompt version is `step2-v1`.
 
-The provider returns text. The next Step 2 PR will validate that text against the
-`AIReview` response shape, persist claims, and implement retry behavior.
+The provider returns text. Step 2 validates that text against the `AIReview` response
+shape, persists claims, and implements retry behavior. The review stores every raw
+response, the model, prompt version, seed, and overall answer. Claims are protected by
+a database trigger after insertion.
+
+## Step 2 retry and failure behavior
+
+- Invalid JSON or schema: one retry with the validation error.
+- Temporary provider failure or rate limit: up to three attempts with backoff.
+- Missing or rejected key: `ai_key_invalid`.
+- Explicit refusal to review: `ai_refused`.
+- Two invalid replies: `ai_reply_invalid`.
+- Provider unavailable after retries: `ai_unavailable`.
+- Redacted code over 200,000 characters: `code_too_long`.
+
+The worker records Step 2 as step 2 after `review()` succeeds. A failed Step 2 keeps
+the raw replies that were received so the failure can be diagnosed without exposing
+the API key.
 
 ## Verification commands
 
