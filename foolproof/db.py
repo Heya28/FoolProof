@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .errors import FoolProofError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 _BUSY_TIMEOUT_S = 30
 

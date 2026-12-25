@@ -8,6 +8,9 @@ Singapore Model Studio region.
 from __future__ import annotations
 
 import os
+import json
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from typing import Mapping, Protocol
 
@@ -25,6 +28,22 @@ class Provider(Protocol):
         """Return the provider's text response for one prompt."""
 
 
+class ProviderError(Exception):
+    """Base error raised by a provider before Step 2 maps it to an audit code."""
+
+
+class ProviderAuthError(ProviderError):
+    """The provider rejected or did not receive credentials."""
+
+
+class ProviderUnavailable(ProviderError):
+    """The provider was temporarily unavailable or rate limited."""
+
+
+class ProviderResponseError(ProviderError):
+    """The provider returned a response without usable completion text."""
+
+
 @dataclass(frozen=True)
 class ProviderConfig:
     """Resolved configuration for an OpenAI-compatible provider."""
@@ -38,6 +57,64 @@ class ProviderConfig:
 
         values = os.environ if environ is None else environ
         return values.get(self.api_key_env)
+
+
+@dataclass
+class OpenAICompatibleProvider:
+    """Minimal HTTP client for OpenAI-compatible chat-completions endpoints.
+
+    Keeping this client small avoids coupling Step 2 to one vendor SDK. The client
+    never logs or includes the API key in an exception message.
+    """
+
+    config: ProviderConfig
+    timeout_s: int = 30
+    environ: Mapping[str, str] | None = None
+
+    def complete(self, prompt: str, model: str, seed: int) -> str:
+        api_key = self.config.api_key(self.environ)
+        if not api_key:
+            raise ProviderAuthError(f"Missing API key in {self.config.api_key_env}.")
+
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0,
+                "seed": seed,
+            }
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.config.base_url.rstrip('/')}/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                raise ProviderAuthError("The provider rejected the API key.") from exc
+            if exc.code == 408 or exc.code == 429 or exc.code >= 500:
+                raise ProviderUnavailable("The provider is temporarily unavailable.") from exc
+            raise ProviderError(f"The provider returned HTTP {exc.code}.") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ProviderUnavailable("The provider could not be reached.") from exc
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ProviderResponseError("The provider returned invalid JSON.") from exc
+
+        try:
+            content = body["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderResponseError("The provider response had no completion text.") from exc
+        if not isinstance(content, str):
+            raise ProviderResponseError("The provider completion was not text.")
+        return content
 
 
 def resolve_provider_config(

@@ -10,6 +10,9 @@ Step 0 (Submit):
 Step 1 (Discover):
     start_command_needed, server_did_not_start, install_failed, nothing_to_test
 
+Step 2 (AI first review):
+    ai_reply_invalid, ai_refused, ai_unavailable, ai_key_invalid, code_too_long
+
 Shared / infrastructure:
     database_busy, disk_full, schema_mismatch
 """

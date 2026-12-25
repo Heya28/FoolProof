@@ -1,9 +1,7 @@
--- FoolProof schema v1.
+-- FoolProof schema v2.
 --
--- `runs` and `tools` are owned by Steps 0/1 and are fully specified here. The remaining
--- seven tables are created with exactly the columns the spec lists, as placeholders for
--- whoever implements Steps 2-7 - no extra CHECK/trigger business logic is guessed for them
--- here (e.g. claims immutability, the six verdict labels).
+-- `runs` and `tools` are owned by Steps 0/1. Claims are immutable after Step 2 writes
+-- them; later steps may read them but cannot alter the AI's first answer.
 
 CREATE TABLE runs (
   id INTEGER PRIMARY KEY,
@@ -67,6 +65,12 @@ CREATE TABLE claims (
   test_input TEXT,
   reason TEXT
 );
+
+CREATE TRIGGER claims_are_immutable
+BEFORE UPDATE ON claims
+BEGIN
+  SELECT RAISE(ABORT, 'claims are immutable');
+END;
 
 CREATE TABLE tests (
   id INTEGER PRIMARY KEY,

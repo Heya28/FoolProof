@@ -200,10 +200,10 @@ def run_worker(db: sqlite3.Connection, run_id: int) -> None:
     try:
         if not _STEP_FUNCTIONS:
             from .step1_discover import discover
+            from .step2_review import review
 
             _STEP_FUNCTIONS[1] = discover
-            # Steps 2-7 are out of scope for this build - run_worker stops after Step 1
-            # until they exist.
+            _STEP_FUNCTIONS[2] = review
 
         for step_number, step_fn in sorted(_STEP_FUNCTIONS.items()):
             step_fn(db, run_id)
