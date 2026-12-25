@@ -90,11 +90,9 @@ def prepare(db, run_id: int, *, token_factory: Callable[[], str] | None = None) 
 
     # Every real tool gets a baseline call, even when it has no parameters.
     normal_args: dict[str, dict] = {}
-    unsupported_normal: dict[str, str] = {}
     for tool in tool_rows:
         args, unsupported = _normal_args(tool, sample_inputs.get(tool["name"], {}))
         normal_args[tool["name"]] = args
-        unsupported_normal[tool["name"]] = unsupported
         add_test(
             tool=tool["name"],
             param=None,
@@ -206,6 +204,8 @@ def prepare(db, run_id: int, *, token_factory: Callable[[], str] | None = None) 
                 args={},
             )
 
+    max_tests = int(settings.get("max_tests", DEFAULT_SETTINGS["max_tests"]))
+    _apply_test_limit(planned, max_tests)
     _persist(db, run_id, planned)
 
 
@@ -326,6 +326,14 @@ def _replace_args(args: Mapping[str, object], param: str | None, input_value: st
     if param and input_value is not None:
         values[param] = _replace_markers(input_value, canary, secret)
     return json.dumps(values, sort_keys=True)
+
+
+def _apply_test_limit(planned: list[dict], max_tests: int) -> None:
+    """Keep normal, then AI, then library rows active; mark overflow as skipped."""
+
+    for row in planned[max(0, max_tests):]:
+        row["skip_reason"] = "test_limit"
+        row["skip_error"] = f"The test was beyond the configured max_tests limit of {max_tests}."
 
 
 def _persist(db, run_id: int, planned: list[dict]) -> None:

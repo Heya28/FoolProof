@@ -4,6 +4,8 @@
 Usage:
     python tools/check_db.py foolproof.db --step 0
     python tools/check_db.py foolproof.db --step 1
+    python tools/check_db.py foolproof.db --step 2
+    python tools/check_db.py foolproof.db --step 3
 """
 from __future__ import annotations
 
@@ -88,7 +90,83 @@ def check_step_1(db) -> list[str]:
     return problems
 
 
-_CHECKS = {0: check_step_0, 1: check_step_1}
+def check_step_2(db) -> list[str]:
+    problems = check_step_1(db)
+    run = db.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+    if run["prompt_version"] is None:
+        problems.append("runs.prompt_version was not set")
+    if run["seed"] is None:
+        problems.append("runs.seed was not set")
+    try:
+        raw_replies = json.loads(run["raw_replies"])
+        if not isinstance(raw_replies, list):
+            problems.append("runs.raw_replies is not a JSON list")
+    except (TypeError, json.JSONDecodeError):
+        problems.append("runs.raw_replies is not valid JSON")
+    if run["ai_said_safe"] not in (0, 1):
+        problems.append("runs.ai_said_safe must be 0 or 1")
+    for claim in db.execute("SELECT * FROM claims WHERE run_id = ?", (run["id"],)):
+        for column in ("server", "tool", "param", "flaw", "test_input", "reason"):
+            if claim[column] is None:
+                problems.append(f"claims.{column} is NULL for claim {claim['id']}")
+    return problems
+
+
+def check_step_3(db) -> list[str]:
+    problems = check_step_2(db)
+    run = db.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+    tests = db.execute("SELECT * FROM tests WHERE run_id = ? ORDER BY id", (run["id"],)).fetchall()
+    if not tests:
+        problems.append("no tests rows were written")
+        return problems
+
+    origins = {"normal": 0, "ai": 1, "library": 2}
+    previous_origin = -1
+    canaries = set()
+    for test in tests:
+        if test["origin"] not in origins:
+            problems.append(f"tests.origin has an unexpected value: {test['origin']}")
+        elif origins[test["origin"]] < previous_origin:
+            problems.append("tests are not ordered normal, ai, library")
+        else:
+            previous_origin = origins[test["origin"]]
+        if not test["canary"] or test["canary"] in canaries:
+            problems.append("tests.canary is missing or duplicated")
+        canaries.add(test["canary"])
+        try:
+            json.loads(test["args"])
+        except (TypeError, json.JSONDecodeError):
+            problems.append(f"tests.args is not valid JSON for test {test['id']}")
+
+    skipped = db.execute(
+        "SELECT t.id, e.status, e.reason_code FROM tests t LEFT JOIN evidence e ON e.test_id = t.id WHERE t.run_id = ? AND e.status = 'skipped'",
+        (run["id"],),
+    ).fetchall()
+    for row in skipped:
+        if not row["reason_code"]:
+            problems.append(f"skipped test {row['id']} has no reason_code")
+
+    claims = db.execute("SELECT tool, param, flaw FROM claims WHERE run_id = ?", (run["id"],)).fetchall()
+    for claim in claims:
+        found = db.execute(
+            "SELECT 1 FROM tests WHERE run_id = ? AND tool = ? AND param = ? AND flaw = ? LIMIT 1",
+            (run["id"], claim["tool"], claim["param"], claim["flaw"]),
+        ).fetchone()
+        if found is None:
+            problems.append(f"claim {claim['tool']}.{claim['param']} has no matching test")
+
+    settings = json.loads(run["settings"])
+    max_tests = int(settings.get("max_tests", 500))
+    active_count = db.execute(
+        "SELECT COUNT(*) FROM tests t LEFT JOIN evidence e ON e.test_id = t.id WHERE t.run_id = ? AND e.status IS NULL",
+        (run["id"],),
+    ).fetchone()[0]
+    if active_count > max_tests:
+        problems.append(f"{active_count} active tests exceed max_tests={max_tests}")
+    return problems
+
+
+_CHECKS = {0: check_step_0, 1: check_step_1, 2: check_step_2, 3: check_step_3}
 
 
 def main() -> None:

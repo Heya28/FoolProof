@@ -178,3 +178,34 @@ def test_empty_attack_library_fails_before_writing_tests(db):
 
     assert exc_info.value.code == "kb_empty"
     assert db.execute("SELECT COUNT(*) FROM tests WHERE run_id = ?", (run_id,)).fetchone()[0] == 0
+
+
+def test_max_tests_keeps_priority_and_marks_overflow(db):
+    run_id = _make_run(db)
+    db.execute("UPDATE runs SET settings = json_set(settings, '$.max_tests', 3) WHERE id = ?", (run_id,))
+    db.commit()
+
+    prepare(db, run_id, token_factory=iter([f"token{i}" for i in range(50)]).__next__)
+
+    rows = _rows(db, run_id)
+    assert [row["origin"] for row in rows[:3]] == ["normal", "normal", "normal"]
+    assert db.execute(
+        "SELECT COUNT(*) FROM evidence e JOIN tests t ON t.id = e.test_id WHERE t.run_id = ? AND e.reason_code = 'test_limit'",
+        (run_id,),
+    ).fetchone()[0] == len(rows) - 3
+
+
+def test_prepare_rerun_replaces_old_rows_and_skipped_evidence(db):
+    run_id = _make_run(db)
+    prepare(db, run_id, token_factory=iter([f"first{i}" for i in range(50)]).__next__)
+    first_canaries = {row["canary"] for row in _rows(db, run_id)}
+
+    prepare(db, run_id, token_factory=iter([f"second{i}" for i in range(50)]).__next__)
+    second_rows = _rows(db, run_id)
+
+    assert len(second_rows) == len(first_canaries)
+    assert not first_canaries & {row["canary"] for row in second_rows}
+    assert db.execute(
+        "SELECT COUNT(*) FROM evidence e JOIN tests t ON t.id = e.test_id WHERE t.run_id = ? AND e.status = 'skipped'",
+        (run_id,),
+    ).fetchone()[0] > 0

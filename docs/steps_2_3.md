@@ -6,8 +6,9 @@ steps can rely on the same data shapes and boundaries.
 
 ## Current status
 
-The provider and prompt contract, Step 2 review, and immutable claim persistence are
-implemented. Step 3 test generation is the current PR slice.
+The provider and prompt contract, Step 2 review, immutable claim persistence, and
+Step 3 test generation are implemented. This PR adds limits, sample fixtures, and
+database validation for the complete Step 2/3 boundary.
 
 ## Provider configuration
 
@@ -83,3 +84,16 @@ Run the focused planner tests with:
 ```text
 pytest tests/test_step3_prepare.py
 ```
+
+The sample fixture and database checker can validate the prepared state without Docker
+or a live provider:
+
+```text
+python tools/make_sample_db.py --before 3 --db /tmp/foolproof.db
+python tools/check_db.py /tmp/foolproof.db --step 3
+```
+
+`max_tests` keeps normal rows first, then AI rows, then library rows. Rows beyond the
+limit remain in `tests` with skipped evidence and reason code `test_limit`. Running
+Step 3 again deletes its previous tests and skipped evidence in the same transaction
+before writing the replacement plan.
