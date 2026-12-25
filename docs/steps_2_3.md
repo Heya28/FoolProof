@@ -6,8 +6,8 @@ steps can rely on the same data shapes and boundaries.
 
 ## Current status
 
-The provider and prompt contract are implemented. Step 2 review and claim persistence
-are implemented in the next PR slice; deterministic Step 3 test generation follows.
+The provider and prompt contract, Step 2 review, and immutable claim persistence are
+implemented. Step 3 test generation is the current PR slice.
 
 ## Provider configuration
 
@@ -64,3 +64,22 @@ pytest tests/test_step2_provider_contract.py
 ```
 
 The full regression suite remains the required check before each PR is raised.
+
+## Step 3 test planner
+
+`prepare(db, run_id)` reads tools, claims, attacks, and run settings. It writes tests
+and skipped evidence only; it never runs the user's code or calls an AI provider.
+
+Tests are planned in this order: normal tool calls, unique testable AI claims, library
+payloads for string parameters, and hard-coded-secret checks. Every row gets a unique
+canary and fake secret. AI claims that cannot be exercised remain visible as skipped
+tests with a reason code such as `target_not_found`, `unknown_flaw`, `no_marker`, or
+`unsupported_input`. If an AI input exactly matches a library payload, the AI-origin
+test is kept once and the duplicate library row is omitted. Fixed-choice inputs use
+the first allowed choice as their normal value.
+
+Run the focused planner tests with:
+
+```text
+pytest tests/test_step3_prepare.py
+```

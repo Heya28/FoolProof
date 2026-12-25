@@ -13,6 +13,9 @@ Step 1 (Discover):
 Step 2 (AI first review):
     ai_reply_invalid, ai_refused, ai_unavailable, ai_key_invalid, code_too_long
 
+Step 3 (Prepare tests):
+    kb_empty
+
 Shared / infrastructure:
     database_busy, disk_full, schema_mismatch
 """
