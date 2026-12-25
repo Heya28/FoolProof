@@ -19,7 +19,7 @@ DEFAULT_PROVIDER = "dashscope"
 DEFAULT_MODEL = "qwen3.8-flash"
 DEFAULT_DASHSCOPE_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 DEFAULT_DASHSCOPE_KEY_ENV = "DASHSCOPE_API_KEY"
-DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1"
+DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1"
 
 
 class Provider(Protocol):

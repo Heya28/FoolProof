@@ -41,7 +41,7 @@ Submit with the exact model tag shown by `ollama list`:
 foolproof submit samples/notes-server --provider ollama --model qwen3:8b --wait
 ```
 
-The `ollama` provider uses `http://localhost:11434/v1`, sends no credential, and does
+The `ollama` provider uses `http://127.0.0.1:11434/v1`, sends no credential, and does
 not incur cloud usage. The model must already be installed and the Ollama application
 or server must be running. This is a local integration smoke test, not a test of
 DashScope authentication or Singapore free-quota availability.
