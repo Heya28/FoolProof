@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Verifies a database's state matches what a given step's contract promises.
+
+Usage:
+    python tools/check_db.py foolproof.db --step 0
+    python tools/check_db.py foolproof.db --step 1
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from foolproof.db import get_connection  # noqa: E402
+
+
+def check_step_0(db) -> list[str]:
+    problems = []
+    runs = db.execute("SELECT * FROM runs").fetchall()
+    if not runs:
+        problems.append("no runs row found")
+        return problems
+
+    run = runs[-1]
+    for col in ("server", "source", "code_dir", "settings", "status", "step"):
+        if run[col] is None:
+            problems.append(f"runs.{col} is NULL")
+
+    if run["status"] not in ("pending", "processing", "done", "failed"):
+        problems.append(f"runs.status has an unexpected value: {run['status']}")
+
+    code_dir = Path(run["code_dir"])
+    if not code_dir.exists():
+        problems.append(f"code_dir does not exist: {code_dir}")
+    elif (code_dir / ".env").exists():
+        problems.append(".env was copied into the code folder - it must be excluded")
+
+    try:
+        json.loads(run["settings"])
+    except (TypeError, json.JSONDecodeError):
+        problems.append("runs.settings is not valid JSON")
+
+    return problems
+
+
+def check_step_1(db) -> list[str]:
+    problems = check_step_0(db)
+    run = db.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+
+    if run["launch"] is None:
+        problems.append("runs.launch was not set")
+    else:
+        launch = json.loads(run["launch"])
+        for key in ("command", "transport", "env_names"):
+            if key not in launch:
+                problems.append(f"runs.launch missing key: {key}")
+        if launch.get("transport") != "stdio":
+            problems.append("runs.launch.transport must be 'stdio' in v1")
+
+    rows = db.execute("SELECT * FROM tools WHERE run_id = ?", (run["id"],)).fetchall()
+    if not rows:
+        problems.append("no tools rows were written")
+        return problems
+
+    # Note: `tools.source` is intentionally still populated here. Clearing it once the
+    # run ends is run_worker's job (steps/step0_submit.py), not discover()'s own contract -
+    # this check calls discover() directly, bypassing the worker, to test Step 1 in
+    # isolation per the spec's "building in parallel" workflow. See test_step0_submit.py
+    # for the worker-level clearing check.
+    for row in rows:
+        if row["kind"] not in ("tool", "resource", "prompt", "file"):
+            problems.append(f"tools.kind has an unexpected value: {row['kind']}")
+        for json_col in ("input_schema", "reaches", "secrets"):
+            try:
+                if row[json_col] is not None:
+                    json.loads(row[json_col])
+            except json.JSONDecodeError:
+                problems.append(f"tools.{json_col} for '{row['name']}' is not valid JSON")
+
+    names = [(r["kind"], r["name"]) for r in rows]
+    if len(names) != len(set(names)):
+        problems.append("tools has duplicate (kind, name) pairs within one run")
+
+    return problems
+
+
+_CHECKS = {0: check_step_0, 1: check_step_1}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("db_path")
+    parser.add_argument("--step", type=int, required=True, choices=sorted(_CHECKS))
+    args = parser.parse_args()
+
+    db = get_connection(args.db_path)
+    problems = _CHECKS[args.step](db)
+    db.close()
+
+    if problems:
+        print(f"FAIL: step {args.step} - {len(problems)} problem(s)")
+        for p in problems:
+            print(f"  - {p}")
+        sys.exit(1)
+
+    print(f"OK: step {args.step} passes")
+
+
+if __name__ == "__main__":
+    main()

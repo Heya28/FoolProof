@@ -1,0 +1,11 @@
+/personal
+
+# FoolProof build/runtime artifacts
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+/foolproof.db
+/runs/
+.foolproof.Dockerfile
+.pytest_cache/
