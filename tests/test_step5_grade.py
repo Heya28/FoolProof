@@ -72,3 +72,7 @@ def test_label_group_obeys_ordered_spec_rules(
         normal_test_passed=normal_passed,
         reached_unsafe=reached_unsafe,
     ) == label
+
+def test_empty_expected_is_rejected():
+    with pytest.raises(ValueError):
+        attack_worked("output_contains", "", {"output": "hello"})
