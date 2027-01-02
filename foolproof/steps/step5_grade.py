@@ -177,7 +177,10 @@ def derive_candidates(db, run_id: int) -> list[dict]:
         reached_rows = []
 
         for row in rows:
-            if row["evidence_status"] != "ran":
+            # An error means the attack was attempted but crashed. Step 4 may
+            # still have recorded proof before the crash, so inspect that
+            # evidence just like a normally completed attack.
+            if row["evidence_status"] not in ("ran", "error"):
                 continue
 
             attack_ran = True

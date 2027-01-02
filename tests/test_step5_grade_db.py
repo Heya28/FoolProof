@@ -27,9 +27,12 @@ def db(tmp_path):
     ),
     [
         ("path_traversal", "ran", "ran", True, False, "confirmed", True),
+        # An attack can prove the flaw before it crashes the target.
+        ("path_traversal", "ran", "error", True, False, "confirmed", True),
         (None, "ran", "ran", True, False, "missed_by_ai", False),
         ("path_traversal", "error", "ran", False, False, "not_tested", True),
         (None, "ran", "ran", False, True, "reached_not_proven", False),
+        (None, "ran", "error", False, True, "reached_not_proven", False),
         ("path_traversal", "ran", "ran", False, False, "not_reproduced", True),
         (None, "ran", "ran", False, False, "no_flaw_found", False),
         ("path_traversal", "ran", "skipped", False, False, "not_tested", True),
