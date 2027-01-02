@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from ..errors import FoolProofError
-
+from ..db import transaction
 
 
 def attack_worked(check_type: str, expected: str, evidence: Mapping[str, object]) -> bool:
@@ -243,6 +243,69 @@ def derive_candidates(db, run_id: int) -> list[dict]:
         )
 
     return candidates
+
+
+def grade(db, run_id: int) -> None:
+    """Save/persist this run's deterministic candidate results as verdict rows.
+
+    Candidate derivation happens before the write transaction. Once it succeeds,
+    the run's old verdicts are replaced atomically so a rerun cannot leave a
+    partial set or duplicate rows.
+    """
+    run = db.execute("SELECT id FROM runs WHERE id = ?", (run_id,)).fetchone()
+    if run is None:
+        raise FoolProofError("run_not_found", f"No run with id {run_id}.") # stop when no run_id found instead of silently doing nothing.
+
+    candidates = derive_candidates(db, run_id) # calculate verdict candidates for one run without writing verdicts
+
+    with transaction(db): # changes are treated as one unit : either they all succeed or all rolled back.
+        db.execute("DELETE FROM verdicts WHERE run_id = ?", (run_id,))
+        # running grader again replaces prev results insetad of adding duplicates.
+        for candidate in candidates:
+            source = db.execute(
+                """
+                SELECT file, line
+                FROM tools
+                WHERE run_id = ? AND server = ? AND name = ?
+                ORDER BY id
+                LIMIT 1
+                """,
+                (run_id, candidate["server"], candidate["tool"]),
+            ).fetchone()
+
+            db.execute(
+                """
+                INSERT INTO verdicts
+                    (run_id, server, tool, flaw, label, evidence_id, param,
+                     ai_flagged, reason, file, line)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id,
+                    candidate["server"],
+                    candidate["tool"],
+                    candidate["flaw"],
+                    candidate["label"],
+                    candidate["evidence_id"],
+                    candidate["param"],
+                    int(candidate["ai_flagged"]),
+                    _label_reason(candidate["label"]),
+                    source["file"] if source else None,
+                    source["line"] if source else None,
+                ),
+            )
+
+
+def _label_reason(label: str) -> str:
+    """Explain the deterministic rule that produced a verdict label."""
+    return {
+        "confirmed": "The attack succeeded and the AI flagged the finding.",
+        "missed_by_ai": "The attack succeeded and the AI did not flag the finding.",
+        "not_tested": "The attack could not be evaluated because it did not run or the normal test failed.",
+        "reached_not_proven": "The evidence reached an unsafe call but did not prove the attack succeeded.",
+        "not_reproduced": "The AI flagged the finding, but the attack did not prove it.",
+        "no_flaw_found": "The attack did not prove the finding and the AI did not flag it.",
+    }[label]
 
 def _json_list(value: object) -> list:
     if isinstance(value, str):
