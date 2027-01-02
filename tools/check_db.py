@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from foolproof.db import get_connection  # noqa: E402
+from foolproof.steps.step5_grade import derive_candidates  # noqa: E402
 
 
 def check_step_0(db) -> list[str]:
@@ -166,7 +167,63 @@ def check_step_3(db) -> list[str]:
     return problems
 
 
-_CHECKS = {0: check_step_0, 1: check_step_1, 2: check_step_2, 3: check_step_3}
+def check_step_5(db) -> list[str]:
+    """Check that stored verdicts match deterministic Step 5 candidates."""
+    problems = check_step_3(db)
+    run = db.execute("SELECT id FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+    if run is None:
+        return problems
+
+    run_id = run["id"]
+    try:
+        candidates = derive_candidates(db, run_id)
+    except Exception as exc:
+        problems.append(f"could not derive Step 5 candidates: {exc}")
+        return problems
+
+    verdicts = db.execute(
+        "SELECT * FROM verdicts WHERE run_id = ? ORDER BY id", (run_id,)
+    ).fetchall()
+    expected_by_key = {
+        (row["server"], row["tool"], row["param"], row["flaw"]): row
+        for row in candidates
+    }
+    actual_by_key = {}
+    for verdict in verdicts:
+        key = (
+            verdict["server"], verdict["tool"], verdict["param"], verdict["flaw"]
+        )
+        if key in actual_by_key:
+            problems.append(f"duplicate verdict for {key}")
+        actual_by_key[key] = verdict
+
+    if set(actual_by_key) != set(expected_by_key):
+        problems.append("verdict groups do not match derived candidate groups")
+
+    for key, candidate in expected_by_key.items():
+        verdict = actual_by_key.get(key)
+        if verdict is None:
+            continue
+        for column, expected in (
+            ("label", candidate["label"]),
+            ("evidence_id", candidate["evidence_id"]),
+            ("ai_flagged", int(candidate["ai_flagged"])),
+        ):
+            if verdict[column] != expected:
+                problems.append(f"verdict {key} has incorrect {column}")
+        if not verdict["reason"]:
+            problems.append(f"verdict {key} has no reason")
+
+    return problems
+
+
+_CHECKS = {
+    0: check_step_0,
+    1: check_step_1,
+    2: check_step_2,
+    3: check_step_3,
+    5: check_step_5,
+}
 
 
 def main() -> None:
